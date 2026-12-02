@@ -12,3 +12,127 @@ body{--bg:#f8f6f0;--ink:#243841;--muted:#53636a;--line:#cfd3ce;--accent:#a83e2c;
 @media(min-width:1280px){.choice-title{font-size:40px;max-width:500px}.selector{max-width:1200px;margin-left:auto;margin-right:auto}.ch-1 .station,.ch-3 .station{left:950px;transform:translateX(-78px)}.ch-2 .station,.ch-4 .station{right:950px;transform:translateX(78px)}.ch-1:after,.ch-3:after,.ch-2:after,.ch-4:after{width:222px}}
 @media(max-width:1279px){header,main,footer{width:calc(100% - 40px);margin-left:auto;margin-right:auto}.overview{display:block}.overview-copy{max-width:730px}.overview h2{font-size:31px}.selector{max-width:350px;width:100%;margin-left:auto;margin-right:auto}.choice{width:calc(100% - 65px)!important}.choice-title{font-size:clamp(24px,7.4vw,29px)!important;line-height:1.08!important}.choice-meta{display:block;font-size:11px!important}.choice .selection-label{font-size:11px!important;margin-top:6px}.diagram{max-width:620px;margin-left:auto;margin-right:auto}.topo-copy{width:100%}.topo-copy p{max-width:650px!important}.hero-top h1{font-size:clamp(30px,8.9vw,35px)}.hero-question{max-width:700px}.evidence h3{font-size:31px}.evidence figcaption p{max-width:70ch}.learning p{max-width:70ch}.tools{max-width:730px}.guide-content{max-width:730px}.scenarios-intro p{max-width:650px}.capture-foot .open-image{min-height:44px}#image-viewer{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh}.viewer-header{padding:14px 18px;gap:15px}.viewer-header h2{font-size:25px}.viewer-toolbar{padding:10px 18px;gap:12px}.viewer-toolbar p{font-size:13px}.viewer-zoom button{padding:6px 11px;font-size:12px}.viewer-footer{display:block;padding:12px 18px;max-height:25dvh}.viewer-footer p{font-size:14px}.viewer-footer>span{display:none}}
 @media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}*,*::before,*::after{transition:none!important;animation:none!important}}
+
+.project-extension {
+  padding: 64px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.project-extension h2 {
+  font-size: 43px;
+  margin-bottom: 24px;
+}
+
+.project-track {
+  --station-size: 54px;
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0;
+  margin-top: 34px;
+  padding: 10px 0;
+}
+
+.project-track::before {
+  content: '';
+  position: absolute;
+  top: calc(10px + var(--station-size) / 2);
+  inset-inline: 0;
+  border-top: 1px solid var(--accent);
+}
+
+.project-track a {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-width: 0;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  padding: 0 4px 10px;
+  font: 600 24px/1.12 Barlow, sans-serif;
+  text-align: center;
+}
+
+.project-track a span {
+  display: block;
+}
+
+.project-track .project-station {
+  display: grid;
+  place-items: center;
+  width: var(--station-size);
+  height: var(--station-size);
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--accent);
+  font-size: 28px;
+}
+
+.project-extension:has(#zabbix-interface:target) [href="#zabbix-interface"],
+.project-extension:has(#zabbix-ospf:target) [href="#zabbix-ospf"],
+.project-extension:has(#zabbix-service:target) [href="#zabbix-service"],
+.project-extension:has(#zabbix-recovery:target) [href="#zabbix-recovery"] {
+  color: var(--accent);
+}
+
+.project-extension:has(#zabbix-interface:target) [href="#zabbix-interface"] .project-station,
+.project-extension:has(#zabbix-ospf:target) [href="#zabbix-ospf"] .project-station,
+.project-extension:has(#zabbix-service:target) [href="#zabbix-service"] .project-station,
+.project-extension:has(#zabbix-recovery:target) [href="#zabbix-recovery"] .project-station {
+  background: var(--accent);
+  color: #fffaf3;
+}
+
+.project-step:not(:target) {
+  display: none;
+}
+
+.project-step {
+  margin-top: 22px;
+  padding-top: 26px;
+  border-top: 1px solid var(--accent);
+  scroll-margin-top: 16px;
+}
+
+.project-step .evidence {
+  display: block;
+  margin: 0;
+  max-width: 1080px;
+}
+
+.project-step .open-image {
+  display: block;
+}
+
+.project-step .capture-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--accent);
+  font-size: 14px;
+}
+
+@media (max-width: 1279px) {
+  .project-extension {
+    padding: 35px 0;
+  }
+
+  .project-extension h2 {
+    font-size: 34px;
+  }
+}
+
+@media (max-width: 600px) {
+  .project-track {
+    --station-size: 44px;
+  }
+
+  .project-track a {
+    font-size: 18px;
+  }
+}
