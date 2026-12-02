@@ -265,3 +265,11 @@ These observations explain some of the implementation safeguards; they are not a
 - Runtime databases, collected raw logs, temporary artifacts, and local SSH material are excluded from the published source files.
 
 The report is intended to answer four practical questions: **what failed, what was observed, why the finding is supported, and what should be checked or corrected next.**
+
+## Monitoring extension
+
+[Zabbix NOC Lab](https://github.com/norah-sudo/zabbix-noc-lab) reuses the Containerlab
+routers for periodic ICMP and restricted SSH monitoring, and adds a small
+host-alive/service-down drill. It documents interface, OSPF and service alerts,
+their evidence, recovery and a lab escalation/handover workflow. The monitoring
+extension is maintained separately from this platform's on-demand diagnosis.
