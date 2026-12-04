@@ -1,0 +1,204 @@
+# Traffic-filtering extension setup
+
+This procedure prepares the HTTP fixtures and the intended OpenFlow policy in the existing Network Troubleshooting Intelligence Platform lab.
+
+## Prerequisites and scope
+
+- Run commands from the repository root as the lab operator, with access to the local Docker daemon and sudo for OVS operations.
+- The core Containerlab lab and the restricted `ntip-observer` account/helper must already be provisioned and verified.
+- HR1 uses `192.168.10.11`; HR2 uses `192.168.10.12`; both use VLAN 10. The observed forward path enters SW2 through `sw2p1`.
+- The verified environment uses Open vSwitch 3.1.0 and OpenFlow 1.3. Use this Alpine image reference for HR1/HR2 when preparing a fresh deployment:
+
+```text
+alpine@sha256:2e0b81d60597f449baa56dc25d355367869d2dca4cd57e866f1e2b52af3eb55f
+```
+
+The scripts verify the image identity and the recorded x86-64 package versions. Installing missing pinned packages requires Internet access. If an exact version is unavailable or unexpected package drift is found, preparation stops for review; it does not select a replacement version.
+
+This is traffic filtering with OpenFlow on Open vSwitch. The baseline preserves normal forwarding for other traffic; it is not a Cisco IOS ACL or an implicit-deny demonstration.
+
+| Source | Destination | Protocol/port | Intended access |
+|---|---|---|---|
+| HR1 | HR2 | TCP 8080 | Allow |
+| HR1 | HR2 | TCP 8081 | Deny |
+| HR1 | HR2 | ICMP | Preserve |
+
+The independent expectation is recorded in `lab/configs/traffic_filtering_policy.json`. Its approved v1 SHA-256 is calculated from the file bytes and recorded outside that file:
+
+```text
+e607644d558a4299dc1f1f9ee694c5e58196d3ec74729190e0a0c4aaab14a375
+```
+
+## Prepare or check the HTTP services
+
+```bash
+python3 lab/scripts/prepare_traffic_filtering_http.py --prepare
+```
+
+This calls the pinned tool preparation, copies the two versioned `health.txt` fixtures when needed, and starts missing services as UID:GID `65534:65534`. Both services bind to HR2's data address. Existing processes are adopted only after checking their UID/GID, arguments, start time, and ownership of the listening socket. Preparation is serialized by a per-operator lock.
+
+Successful preparation records each service identity in `/run/ntip-http/8080.identity.json` and `/run/ntip-http/8081.identity.json` inside HR2. These records support later checks before stopping an owned service.
+
+To inspect the existing services and send one bounded local readiness request per service:
+
+```bash
+python3 lab/scripts/prepare_traffic_filtering_http.py --check
+```
+
+Both local requests must return HTTP 200 and the expected marker. Policy enforcement affects the forward traffic from HR1, so the intentionally blocked service must remain healthy locally.
+
+## Install the baseline on a fresh flow table
+
+**The working lab already has this baseline. Do not rerun this installation block there.** The block below is for rebuilding the baseline from the original, sole `priority=0 actions=NORMAL` rule. It stops if any other flow is present. Review any existing extension or fault rules before deciding how to proceed.
+
+Run with no experiment active. The two setup cookies are `0x4e54495001000001` and `0x4e54495001000002`. The original NORMAL rule is retained. Fault injections must use a separate cookie namespace and must preserve these setup rules during recovery.
+
+```bash
+sudo -v && (
+set -eu
+umask 077
+
+tf_stop() {
+    printf 'STOP: %s\n' "$1" >&2
+    exit 1
+}
+
+printf '%s  %s\n' \
+    e607644d558a4299dc1f1f9ee694c5e58196d3ec74729190e0a0c4aaab14a375 \
+    lab/configs/traffic_filtering_policy.json | sha256sum --check --status \
+    || tf_stop "Policy differs from approved v1."
+
+cmp -s lab/scripts/ntip_observe.sh /usr/local/libexec/ntip-observe \
+    || tf_stop "Installed observer differs from source."
+
+tf_controller=$(sudo -n ovs-vsctl --timeout=5 get Bridge sw2 controller)
+[ "$tf_controller" = "[]" ] || tf_stop "A controller is configured; review required."
+
+tf_bridge=$(sudo -n ovs-vsctl --timeout=5 port-to-br sw2p1)
+[ "$tf_bridge" = "sw2" ] || tf_stop "Ingress port is not on SW2."
+
+tf_ingress=$(sudo -n ovs-vsctl --timeout=5 get Interface sw2p1 ofport)
+case "$tf_ingress" in
+    ''|*[!0-9]*) tf_stop "Invalid ingress port." ;;
+esac
+[ "$tf_ingress" -gt 0 ] && [ "$tf_ingress" -lt 65280 ] \
+    || tf_stop "Ingress port is outside the lab profile."
+
+tf_current=$(sudo -n ovs-ofctl --timeout=5 --read-only --no-stats \
+    -O OpenFlow13 dump-flows sw2)
+tf_entries=$(printf '%s\n' "$tf_current" | sed -n '/actions=/s/^[[:space:]]*//p')
+[ "$tf_entries" = "priority=0 actions=NORMAL" ] \
+    || tf_stop "Expected only the original NORMAL rule; review existing flows."
+
+tf_parent="$HOME/.local/state/ntip/baselines"
+mkdir -p -m 0700 "$tf_parent"
+tf_dir=$(mktemp -d "$tf_parent/baseline.XXXXXX")
+
+sudo -n ovs-ofctl --timeout=5 --read-only -O OpenFlow13 dump-flows sw2 \
+    > "$tf_dir/sw2-before.flows"
+sudo -n ovs-ofctl --timeout=5 --read-only -O OpenFlow13 show sw2 \
+    > "$tf_dir/sw2-before.ports"
+sudo -n ovs-vsctl --timeout=5 --format=json \
+    --columns=name,controller,fail_mode,protocols list Bridge sw2 \
+    > "$tf_dir/sw2-before.bridge.json"
+sudo -n ovs-vsctl --timeout=5 --format=json \
+    --columns=name,vlan_mode,tag,trunks list Port sw2p1 sw2p2 sw2p3 sw2p4 \
+    > "$tf_dir/sw2-before.vlans.json"
+cp lab/configs/traffic_filtering_policy.json "$tf_dir/policy.json"
+sha256sum "$tf_dir/policy.json" > "$tf_dir/policy.sha256"
+
+tf_match="table=0,priority=200,in_port=$tf_ingress,dl_vlan=10,tcp,nw_src=192.168.10.11,nw_dst=192.168.10.12"
+printf '%s\n' \
+    "cookie=0x4e54495001000001,$tf_match,tp_dst=8080,actions=NORMAL" \
+    "cookie=0x4e54495001000002,$tf_match,tp_dst=8081,actions=drop" \
+    > "$tf_dir/baseline.flows"
+printf '%s\n' \
+    "cookie=0x4e54495001000001/0xffffffffffffffff,$tf_match,tp_dst=8080" \
+    "cookie=0x4e54495001000002/0xffffffffffffffff,$tf_match,tp_dst=8081" \
+    > "$tf_dir/baseline-delete.filters"
+printf 'BASELINE_SNAPSHOT=%s\n' "$tf_dir"
+
+tf_complete=0
+tf_finish() {
+    tf_status=$?
+    trap - EXIT HUP INT TERM
+    if [ "$tf_complete" -eq 0 ]; then
+        if sudo -n ovs-ofctl --timeout=5 -O OpenFlow13 --strict \
+            del-flows sw2 - < "$tf_dir/baseline-delete.filters"; then
+            printf 'Setup failed; scoped cleanup completed. Review current flows.\n' >&2
+        else
+            printf 'STOP: cleanup failed; manual review required.\n' >&2
+            tf_status=1
+        fi
+    fi
+    exit "$tf_status"
+}
+trap tf_finish EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+sudo -n ovs-ofctl --timeout=5 -O OpenFlow13 \
+    add-flows sw2 "$tf_dir/baseline.flows"
+sudo -n -H -u ntip-observer -- /usr/bin/sudo -n \
+    /usr/local/libexec/ntip-observe sw2-flows \
+    > "$tf_dir/sw2-after-baseline.flows"
+cat "$tf_dir/sw2-after-baseline.flows"
+tf_complete=1
+)
+```
+
+The expected table contains exactly the two owned priority-200 rules and the unchanged priority-0 NORMAL rule. Requiring the original NORMAL rule to be the only existing flow protects against both cookie collisions and replacement of an existing flow with the same table, priority, and match. Keep the printed snapshot path for recovery.
+
+For an interrupted or failed installation, first inspect current flows and the `baseline-delete.filters` file from that exact installation. If scoped cleanup is required, set `tf_dir` to its printed snapshot directory, then use:
+
+```bash
+sudo ovs-ofctl --timeout=5 -O OpenFlow13 --strict \
+    del-flows sw2 - < "$tf_dir/baseline-delete.filters"
+```
+
+Those filters remove the two setup rules; they are for failed setup recovery, not routine fault cleanup. An uncatchable interruption such as SIGKILL needs this manual review. Never use an unfiltered `del-flows`, a full `replace-flows`, or an OVS restart as automatic recovery.
+
+## Verify readiness
+
+Read the current flow definitions through the restricted observer:
+
+```bash
+sudo -H -u ntip-observer -- /usr/bin/sudo -n \
+    /usr/local/libexec/ntip-observe sw2-flows
+```
+
+Then check the locally healthy services, the allowed and intentionally denied remote paths, and ICMP:
+
+```bash
+python3 lab/scripts/prepare_traffic_filtering_http.py --check && (
+set +e
+for tf_port in 8080 8081; do
+    printf '\nHR1 to HR2 — port %s\n' "$tf_port"
+    docker exec --user 65534:65534 clab-ospftest-hr1 \
+        /usr/bin/curl -q --noproxy '*' --interface 192.168.10.11 \
+        --retry 0 --connect-timeout 1 --max-time 3 \
+        --fail --silent --show-error --write-out '\nHTTP %{http_code}\n' \
+        "http://192.168.10.12:$tf_port/health.txt"
+    printf 'Exit code: %s\n' "$?"
+done
+
+docker exec clab-ospftest-hr1 ping -I eth1 -c 3 -W 2 192.168.10.12
+)
+```
+
+| Check | Expected readiness result |
+|---|---|
+| HR2 local 8080 | HTTP 200 and `NTIP-HTTP-8080` |
+| HR2 local 8081 | HTTP 200 and `NTIP-HTTP-8081` |
+| HR1 to HR2 8080 | HTTP 200, expected marker, exit 0 |
+| HR1 to HR2 8081 | Connection timeout, curl exit 28; HTTP 000 denotes no HTTP response |
+| HR1 to HR2 ICMP | Three replies, zero loss |
+
+The readiness loop continues after the expected curl failure on 8081 and prints its exit code. These are setup checks, separate from the recorded validation matrix. A timeout or an old nonzero flow counter alone does not establish a filtering diagnosis; validation requires fresh policy, service, effective-rule, and per-attempt counter-delta evidence.
+
+## Technical references
+
+- [Open vSwitch ovs-ofctl manual](https://www.openvswitch.org/support/dist-docs/ovs-ofctl.8.html)
+- [Linux process start-time fields](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html)
+- [Linux process file descriptors and socket inodes](https://man7.org/linux/man-pages/man5/proc_pid_fd.5.html)
