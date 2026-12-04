@@ -197,6 +197,84 @@ docker exec clab-ospftest-hr1 ping -I eth1 -c 3 -W 2 192.168.10.12
 
 The readiness loop continues after the expected curl failure on 8081 and prints its exit code. These are setup checks, separate from the recorded validation matrix. A timeout or an old nonzero flow counter alone does not establish a filtering diagnosis; validation requires fresh policy, service, effective-rule, and per-attempt counter-delta evidence.
 
+## Bounded HTTP evidence collection
+
+The collector records evidence; classification is a separate step. Tool and HTTP
+preparation have been verified on the existing HR containers. Installing the
+entire setup from scratch on newly created HR containers has not been exercised.
+
+### Provision the restricted active prober
+
+The existing `ntip-observer` installation is a prerequisite. From the repository
+root, provision the separate active role and its four exact operations:
+
+```sh
+(
+set -eu
+if ! id ntip-prober >/dev/null 2>&1; then
+    sudo useradd --system --user-group --no-create-home \
+        --home-dir /nonexistent --shell /usr/sbin/nologin ntip-prober
+fi
+sudo install -o root -g root -m 0755 \
+    lab/scripts/ntip_probe.sh /usr/local/libexec/ntip-probe
+sudo /usr/sbin/visudo -cf lab/configs/ntip-prober.sudoers
+sudo install -o root -g root -m 0440 \
+    lab/configs/ntip-prober.sudoers /etc/sudoers.d/ntip-prober
+sudo /usr/sbin/visudo -c
+)
+```
+
+The account receives no Docker-group membership or general sudo permission.
+Approved operations are `hr1-8080`, `hr1-8081`, `hr2-8080`, and `hr2-8081`.
+Each helper invocation performs one fixed GET to HR2 `/health.txt`, as UID/GID
+65534:65534 inside the container, with connect/total limits of 1/3 seconds.
+
+### Check and collect
+
+Run the coordinator as the lab operator after `sudo -v`, rather than as root.
+The helper files must match both their installed copies and their committed
+sources. Policy bytes must match the approved and committed version. Drift stops
+collection for review; the collector never reinstalls privileged files.
+
+```sh
+python3 -m unittest discover -s lab/scripts -p test_traffic_filtering_collector.py
+sudo -v && python3 lab/scripts/traffic_filtering_collector.py --check
+```
+
+`--check` reads the evidence channels and writes a check capsule without HTTP
+requests. During collection, the operator keeps the lab free of other matching
+traffic and concurrent rule changes. `--isolated` records this declaration; it
+does not prove isolation automatically.
+
+```sh
+sudo -v && python3 lab/scripts/traffic_filtering_collector.py --collect --port 8080 --isolated
+sudo -v && python3 lab/scripts/traffic_filtering_collector.py --collect --port 8081 --isolated
+```
+
+Each collection makes three remote requests, plus local service/listener checks
+before and after the group. It captures flow definitions, counters, OVS process
+identity, UTC/monotonic timestamps, channel errors, and per-attempt counter deltas.
+Optional counter polls do not repeat HTTP requests. The one-second pause between
+measurement windows is additional to evidence-collection overhead.
+
+Capsules and external SHA-256 files are saved outside Git under
+`~/.local/state/ntip/traffic-filtering/runs/`. Each run has a unique directory;
+failed or interrupted collections are retained. The per-operator lock is
+`~/.local/state/ntip/traffic-filtering/operation.lock`.
+
+Before-flow gaps must be at most 5 seconds, after-flow captures at most 2 seconds,
+and local health checks within 10 seconds of the group edges. Collection checks
+also detect flow-definition changes, counter resets, OVS restarts, and clock
+inconsistency. Later live diagnosis must separately enforce the 120-second
+evidence-age limit; an archived capsule is historical evidence.
+
+The 20 collector code cases and the two live setup collections are separate from
+formal extension validation. Both setup collections had healthy local services:
+8080 returned HTTP 200 with the correct marker in all three remote attempts;
+8081 timed out in all three, with its drop counter increasing in every window.
+Counters measure packets, not requests. `HTTP=0`/`000` means no HTTP response.
+A successful collection is not itself a causal classification or a recovery test.
+
 ## Technical references
 
 - [Open vSwitch ovs-ofctl manual](https://www.openvswitch.org/support/dist-docs/ovs-ofctl.8.html)
