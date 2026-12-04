@@ -1,0 +1,5 @@
+# Fixed passive evidence operations only.
+ntip-observer ALL=(root) NOPASSWD: NOSETENV: /usr/local/libexec/ntip-observe sw2-flows, \
+    /usr/local/libexec/ntip-observe sw2-ports, \
+    /usr/local/libexec/ntip-observe sw2-vlans, \
+    /usr/local/libexec/ntip-observe hr2-tcp
