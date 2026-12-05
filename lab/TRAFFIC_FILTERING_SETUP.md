@@ -275,6 +275,73 @@ formal extension validation. Both setup collections had healthy local services:
 Counters measure packets, not requests. `HTTP=0`/`000` means no HTTP response.
 A successful collection is not itself a causal classification or a recovery test.
 
+## Evidence validation and diagnosis
+
+`traffic_filtering_rules.py` implements the decision table for validated
+observations. `traffic_filtering_diagnosis.py` validates the capsule before
+calling that logic. The supported causal model is forward IPv4/TCP traffic at
+SW2 ingress `sw2p1`, table 0, with `NORMAL` or `drop` actions. Unsupported relevant
+features, equal-priority overlap, mixed outcomes, or unresolved causes produce
+`unclassified` rather than an unsupported filtering accusation.
+
+The gate verifies the external capsule hash, approved policy content/hash and
+collector version, required raw records and their fixed commands, timestamps,
+local health, port/VLAN context, OVS identity, flow definitions and counter
+continuity. HTTP outcomes, listener state, fingerprints and deltas are recomputed
+from raw output and compared with the saved summaries. Missing, stale, failed,
+reset or inconsistent evidence produces `insufficient_evidence` before causal
+classification.
+
+### Automated code checks
+
+From the repository root:
+
+```sh
+python3 -m unittest discover -s lab/scripts -p test_traffic_filtering_rules.py
+python3 -m unittest discover -s lab/scripts -p test_traffic_filtering_diagnosis.py
+```
+
+The rule suite contains 26 code cases; the evidence-gate/CLI suite contains 37.
+Both suites passed on the lab operator's machine. They use synthetic observations
+and capsules without calling Docker, OVS, sudo or the network. Two archived
+setup capsules were also evaluated in explicit historical mode, producing
+`allowed_expected` for 8080 and `expected_policy_block` for 8081. These checks
+are separate from the formal live validation matrix.
+
+### Evaluation modes and saved reports
+
+Set the source path to an actual capsule; replace `<run-id>` below:
+
+```sh
+tf_capsule="$HOME/.local/state/ntip/traffic-filtering/runs/<run-id>/capsule.json"
+python3 lab/scripts/traffic_filtering_diagnosis.py "$tf_capsule"
+```
+
+Default `live` mode uses the current clock and requires evidence no older than
+120 seconds, with matching current local OVS identity and installed-helper
+verification. Run it as the lab operator. It does not generate HTTP requests or
+change network configuration. Fresh end-to-end fault validation remains part of
+the planned validation matrix.
+
+For a deliberate review at the recorded end of collection:
+
+```sh
+python3 lab/scripts/traffic_filtering_diagnosis.py "$tf_capsule" --at-collection-end
+```
+
+This prints `MODE: historical`; it neither changes source timestamps nor claims
+that the archived evidence is current. `--evaluation-time` accepts a declared
+ISO timestamp for controlled evidence-age exercises and labels them `controlled`.
+A supplied clock cannot be labelled `live`.
+
+Each invocation writes a new private report under
+`~/.local/state/ntip/traffic-filtering/diagnoses/`, recording the source hash,
+code hashes, evaluation mode/time, gate outcome, decision and evidence references.
+Reports do not overwrite earlier decisions. Exit status is 0 for a completed
+decision (including `unclassified`), 2 for insufficient evidence, and 1 if the
+report cannot be saved. Diagnosis does not repair faults; injection and scoped
+recovery are separate operator actions.
+
 ## Technical references
 
 - [Open vSwitch ovs-ofctl manual](https://www.openvswitch.org/support/dist-docs/ovs-ofctl.8.html)
