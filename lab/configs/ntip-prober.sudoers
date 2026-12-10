@@ -1,0 +1,5 @@
+# Fixed bounded HTTP probes only.
+ntip-prober ALL=(root) NOPASSWD: NOSETENV: /usr/local/libexec/ntip-probe hr1-8080, \
+    /usr/local/libexec/ntip-probe hr1-8081, \
+    /usr/local/libexec/ntip-probe hr2-8080, \
+    /usr/local/libexec/ntip-probe hr2-8081

@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "policy_id": "hr1-hr2-http",
+  "policy_version": 1,
+  "scope": {
+    "source_ip": "192.168.10.11",
+    "destination_ip": "192.168.10.12",
+    "ip_version": 4,
+    "protocol": "tcp",
+    "vlan_id": 10
+  },
+  "observation_point": {
+    "bridge": "sw2",
+    "ingress_port": "sw2p1",
+    "table": 0,
+    "direction": "forward"
+  },
+  "rules": [
+    {
+      "destination_port": 8080,
+      "expected_action": "allow"
+    },
+    {
+      "destination_port": 8081,
+      "expected_action": "deny"
+    }
+  ],
+  "unlisted_traffic": "preserve"
+}
