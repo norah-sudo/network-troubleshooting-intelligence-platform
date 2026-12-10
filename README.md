@@ -1,6 +1,6 @@
 # Network Troubleshooting Intelligence Platform
 
-A Python-based troubleshooting platform for a reproducible virtual network lab. It collects routing, interface, switching, and Syslog evidence, compares the observed state with a known-good baseline, and produces diagnostic reports that identify the affected component, supporting evidence, and recommended action.
+A Python-based troubleshooting platform for a reproducible virtual network lab. It collects routing, interface, switching, Syslog, and bounded HTTP/OpenFlow evidence, compares the observed state with a known-good baseline, and produces diagnostic reports that identify the affected component, supporting evidence, and recommended action.
 
 The focus is on **traceable troubleshooting**: a finding must be supported by what the lab actually reported. An unavailable device, an interface failure, and an OSPF adjacency failure are treated as different observations. Diagnosis is initiated on demand, not through continuous autonomous monitoring.
 
@@ -53,7 +53,7 @@ The lab topology is defined in [`lab/ospf-test.clab.yml`](lab/ospf-test.clab.yml
 | **WSL2 / Linux** | Local development and networking environment |
 | **Docker + Containerlab** | Repeatable lab deployment and container lifecycle |
 | **FRRouting (FRR)** | Router configuration, OSPF adjacency, interface evidence |
-| **Open vSwitch (OVS)** | Access-port and trunk configuration, VLAN inspection |
+| **Open vSwitch (OVS)** | Access-port/trunk state, VLAN inspection, and OpenFlow filtering evidence |
 | **Python** | Evidence collection, parsing, diagnostic rules, reports, test runners |
 | **SSH** | Router diagnostic command collection using a restricted service account |
 | **Syslog / UDP** | Transport and collection of router events |
@@ -62,24 +62,13 @@ The lab topology is defined in [`lab/ospf-test.clab.yml`](lab/ospf-test.clab.yml
 
 ## System architecture
 
-```text
-FRRouting routers ---- SSH diagnostic commands -----------+
-Open vSwitch --------- Port/configuration inspection ------+--> Evidence collection
-FRRouting log output - Syslog receiver / importer --------+
-                                                                  |
-                                                                  v
-                                                        SQLite evidence store
-                                                                  |
-                                             Parsing, normalization, provenance
-                                                                  |
-                                               Known-good baseline comparison
-                                                                  |
-                                            Deterministic troubleshooting checks
-                                                                  |
-                                           Text report + supported recommendation
-```
+The original diagnosis path collects router, switch-port and Syslog evidence
+into SQLite, normalizes it, compares it with the healthy baseline, and produces
+the core report. S05 adds a separate on-demand path: bounded HTTP probes and OVS
+observations are sealed in an evidence capsule, validated, and evaluated against
+the independent traffic policy. S05 writes its own diagnosis report.
 
-A standard diagnosis cycle evaluates **12 checks**: two router interfaces, two OSPF neighbor states, and eight switch ports. The checks use the most recent valid evidence available in the local store and identify missing, failed, or stale observations rather than assuming a healthy result.
+The original `diagnosis_report.py` cycle still evaluates **12 checks**: two router interfaces, two OSPF neighbor states, and eight switch ports. The checks use the most recent valid evidence available in the local store and identify missing, failed, or stale observations rather than assuming a healthy result.
 
 ### 1. Lab deployment and recovery
 
@@ -139,6 +128,28 @@ A report can identify the observed failure, affected device or port, available s
 
 The configuration-change analysis uses snapshots, service-path relevance, and event ordering. A change is treated as a possible explanation only when the independent observations support that interpretation; timing alone is not proof of causation.
 
+### 7. Traffic-filtering diagnosis (S05)
+
+[`traffic_filtering_collector.py`](lab/scripts/traffic_filtering_collector.py)
+records three bounded remote requests with local service controls, effective
+OpenFlow rule definitions, OVS identity and fresh per-attempt counter deltas.
+[`traffic_filtering_diagnosis.py`](lab/scripts/traffic_filtering_diagnosis.py)
+validates that capsule before distinguishing allowed access, intended blocking,
+unintended blocking (including shadowing), and an unavailable local service.
+Missing or stale evidence is rejected; unresolved or unsupported causes remain
+unclassified. A timeout alone does not establish filtering.
+
+This extension uses the same HR1/HR2 and OVS lab. Its capsules/reports are
+separate from the original 12-check report and SQLite schema. Read-only OVS
+observation and the four fixed active-probe operations use separate restricted
+roles. Fault injection and scoped recovery are explicit operator actions.
+See the [setup](lab/TRAFFIC_FILTERING_SETUP.md) and
+[recorded validation](lab/docs/TRAFFIC_FILTERING_VALIDATION.md) for the exact
+forward IPv4/TCP scope, evidence requirements, safety checks and limits.
+
+The published demo retains its four original walkthroughs until the separate
+S05 demo update. The S05 code and recorded results are documented here.
+
 ## Troubleshooting scenarios and validation
 
 The system was tested using controlled fault injection, healthy-state controls, and variations in the virtual lab. Each test checks the observed network behavior and the diagnostic evidence. Where a fault changes lab state, recovery is checked before the next run.
@@ -149,9 +160,18 @@ The system was tested using controlled fault injection, healthy-state controls, 
 | **S02 — OSPF adjacency down** | Detect a missing OSPF neighbor while the monitored interface remains up | 4 | 4 |
 | **S03 — Interface/uplink down** | Identify a down data-plane interface without confusing it with management reachability | 4 | 4 |
 | **S04 — Configuration-change correlation** | Compare incident evidence with a relevant, unrelated, later, or absent change | 4 | 4 |
-| **Total** | | **20** | **20** |
+| **S05 — Traffic-filtering troubleshooting** | Compare policy intent, effective OpenFlow priority, local HTTP health and current counters; reject incomplete/stale evidence | 12 | 12 |
+| **Total** | | **32** | **32** |
 
-Across these **20 recorded lab runs**, evidence collection succeeded in all 20. Recovery was verified in **14** runs and marked **not required** in the other **6**. The case-by-case outcomes are recorded in [`lab/docs/MVP_TEST_MATRIX.csv`](lab/docs/MVP_TEST_MATRIX.csv).
+Across the **20 original recorded lab runs**, evidence collection succeeded in all 20. Recovery was verified in **14** runs and marked **not required** in the other **6**. The case-by-case outcomes remain in [`lab/docs/MVP_TEST_MATRIX.csv`](lab/docs/MVP_TEST_MATRIX.csv).
+
+S05 adds **10 live runs and 2 evidence-gate exercises**, all passed, under eight
+cases. Fault recovery passed in 8 runs, was not needed in 4, and the baseline was
+verified in all 12. Its separate [matrix](lab/docs/TRAFFIC_FILTERING_TEST_MATRIX.csv)
+preserves the original IDs and files. The project total is **32 scored validation
+runs: 20 original + 10 live S05 + 2 evidence-gate exercises**. This is not a count
+of 32 live incidents or injected faults. T07 is historical; T08 uses a controlled
+evaluation time. Zabbix drills and post-extension checks are separate.
 
 ### What the tests demonstrate
 
@@ -170,7 +190,20 @@ Across these **20 recorded lab runs**, evidence collection succeeded in all 20. 
 | `S04-F03` | `not_initial_trigger` | Examined change happened after the incident was observed |
 | `S04-F04` | `no_change_detected` | No corresponding configuration change was found |
 
-These are controlled lab results, not 20 independent production incidents. The CSV matrix contains the test identifiers, expected and observed conditions, evidence record references, run outcomes, and stated measurement limitations. Some rows reference local JSON evidence files that are intentionally not part of this source repository.
+**S05 — Traffic filtering.** The live cases distinguish expected allow/deny,
+an unintended specific drop, a lower-priority ineffective drop, a broader
+shadowing drop, and an unavailable owned HTTP listener. Two derived evidence
+exercises reject a missing required record and a declared age beyond the
+freshness limit. Reverse-direction reasoning is covered synthetically, not by
+a live reverse-direction fault. [Methods, results and limits](lab/docs/TRAFFIC_FILTERING_VALIDATION.md).
+
+Representative post-extension checks covered S01–S04 without changing the
+original matrix/plan. All seven wrapper attempts are retained: two passed and
+five failed/stopped. S02 diagnosed the fault correctly, then required a separately
+verified operator-follow-up recovery after a wrapper parsing error. Its original
+failure remains recorded. These checks are not added to 32.
+
+These are controlled lab results, not independent production incidents. The CSV matrix contains the test identifiers, expected and observed conditions, evidence record references, run outcomes, and stated measurement limitations. Some rows reference local JSON evidence files that are intentionally not part of this source repository.
 
 ### Python regression tests
 
@@ -180,7 +213,15 @@ The Python test suite covers parsing, Open vSwitch normalization, change correla
 PYTHONPATH=lab/scripts python3 -m unittest discover -s lab/tests -p 'test_*.py' -v
 ```
 
-**Latest run against the public-source copy: 30 tests executed, all 30 passed.** Several tests deliberately simulate failures; those messages are expected test inputs, not failures of the test suite or additional network fault runs.
+**Original regression suite: 30 tests executed, all 30 passed in the post-extension check.** Several tests deliberately simulate failures; those messages are expected test inputs, not failures of the test suite or additional network fault runs.
+
+The six S05 suites passed **156 code cases**, reported separately from the
+original 30 and from recorded lab runs. Synthetic and mock cases cover the
+collector, rules, evidence gate, flow/service fault tooling and validation runner.
+
+```bash
+python3 -B -m unittest discover -s lab/scripts -p 'test_traffic_filtering_*.py'
+```
 
 ## Repository layout
 
@@ -196,7 +237,11 @@ network-troubleshooting-intelligence-platform/
     │   └── r2/frr.conf
     ├── docs/
     │   ├── MVP_TEST_MATRIX.csv     # 20 recorded lab-run outcomes
-    │   └── MVP_TEST_PLAN.md       # Public test-case ID registry
+    │   ├── MVP_TEST_PLAN.md       # Original 20-case ID registry
+    │   ├── TRAFFIC_FILTERING_TEST_MATRIX.csv   # 12 S05 runs, modes explicit
+    │   ├── TRAFFIC_FILTERING_NONREGRESSION.csv # All 7 compatibility attempts
+    │   └── TRAFFIC_FILTERING_VALIDATION.md    # S05 methods, evidence and limits
+    ├── TRAFFIC_FILTERING_SETUP.md # S05 setup, collection and recovery
     ├── scripts/                   # Deployment, collection, diagnosis, runners
     └── tests/                     # Python regression tests
 ```
@@ -259,7 +304,9 @@ These observations explain some of the implementation safeguards; they are not a
 
 - Investigation is **initiated on demand**. The project does not claim continuous fault detection or unattended remediation.
 - Recorded collection time and report-processing time are **not** equivalent to detection latency from an unknown fault onset. Automatic detection latency was not measured.
-- The 20-run test matrix demonstrates behavior only for the documented lab topology and test variations. It is not a production accuracy estimate.
+- The 20 original runs and 12 S05 runs demonstrate behavior only for the documented lab scope and variations. They are not a production accuracy estimate.
+- S05 supports the documented forward IPv4/TCP OVS table-0 model; it does not claim general firewall coverage. `--isolated` records an operator declaration, not automatic proof of traffic isolation.
+- Exact image/package checks and repreparation passed on the existing HR containers. Full bootstrap on newly created HR containers remains unverified.
 - Configuration-change correlation indicates relevance or lack of direct support, not automatically proven root cause.
 - UDP Syslog can lose events; SSH collection can fail; and observations can become stale. Such conditions must remain visible in the report.
 - Runtime databases, collected raw logs, temporary artifacts, and local SSH material are excluded from the published source files.

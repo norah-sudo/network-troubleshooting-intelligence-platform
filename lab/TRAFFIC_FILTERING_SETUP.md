@@ -320,8 +320,8 @@ python3 lab/scripts/traffic_filtering_diagnosis.py "$tf_capsule"
 Default `live` mode uses the current clock and requires evidence no older than
 120 seconds, with matching current local OVS identity and installed-helper
 verification. Run it as the lab operator. It does not generate HTTP requests or
-change network configuration. Fresh end-to-end fault validation remains part of
-the planned validation matrix.
+change network configuration. The recorded matrix now includes 10 live runs
+and 2 explicitly labelled evidence-gate exercises; see the results linked below.
 
 For a deliberate review at the recorded end of collection:
 
@@ -341,6 +341,48 @@ Reports do not overwrite earlier decisions. Exit status is 0 for a completed
 decision (including `unclassified`), 2 for insufficient evidence, and 1 if the
 report cannot be saved. Diagnosis does not repair faults; injection and scoped
 recovery are separate operator actions.
+
+## Scoped fault tooling and recorded validation
+
+The completed S05 matrix is documented in
+[docs/TRAFFIC_FILTERING_VALIDATION.md](docs/TRAFFIC_FILTERING_VALIDATION.md),
+with 12 run-level rows in
+[docs/TRAFFIC_FILTERING_TEST_MATRIX.csv](docs/TRAFFIC_FILTERING_TEST_MATRIX.csv).
+It contains 10 live runs and 2 derived evidence exercises; the original 20-run
+matrix and ID registry remain unchanged. The runner plan is T01×1, T02×1,
+T03×3, T04×1, T05×3, T06×1, T07×1 and T08×1.
+
+`traffic_filtering_faults.py` records scoped flow transactions and exact-cookie
+recovery. `traffic_filtering_service_fault.py` controls only a verified owned
+HTTP service. `traffic_filtering_validation.py` coordinates one case/repeat at
+a time, records its diagnosis and recovery, and prints a manifest-specific
+recovery command when a fault is registered. It checks committed source pins,
+policy, installed helpers and live baseline before starting. These tools are
+operator-run lab actions, not automatic production remediation.
+
+For a deliberate reproduction on a prepared isolated lab, a single baseline case
+has this form (the recorded matrix is already complete):
+
+```bash
+sudo -v && python3 lab/scripts/traffic_filtering_validation.py --case T01 --isolated
+```
+
+Use only the recovery command and manifest printed for the interrupted operation.
+Flow and owned-service recovery have different tools. Do not remove all flows,
+replace the full table, restart OVS, or rerun baseline installation as a recovery
+shortcut. A baseline reinstall is unnecessary while the verified baseline exists.
+
+The flow-tool safety exercise tested real partial-application rollback on a
+temporary bridge without data ports, with SW2 continuity checks. It did not
+deliberately trigger partial failure on live SW2. All 8 faulted formal runs
+verified recovery, and all 12 verified the baseline. The service exercise
+verified restoration of 8080 while preserving 8081 and the SW2 rules.
+
+The six extension code suites contain 156 cases; the original regression suite
+contains 30. Both groups passed and remain separate from the 32 scored project
+validation runs. Representative post-extension checks of S01–S04, including
+failed wrappers and the linked S02 recovery review, are recorded in the validation
+document and [nonregression CSV](docs/TRAFFIC_FILTERING_NONREGRESSION.csv).
 
 ## Technical references
 
