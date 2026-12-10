@@ -4,6 +4,11 @@ A Python-based troubleshooting platform for a reproducible virtual network lab. 
 
 The focus is on **traceable troubleshooting**: a finding must be supported by what the lab actually reported. An unavailable device, an interface failure, and an OSPF adjacency failure are treated as different observations. Diagnosis is initiated on demand, not through continuous autonomous monitoring.
 
+The platform covers five scenarios: VLAN trunk faults, OSPF adjacency loss,
+interface/uplink faults, configuration-change correlation, and traffic filtering.
+All 32 recorded validation runs passed: 20 original runs, 10 live S05 runs,
+and 2 S05 evidence-gate exercises.
+
 ## Network topology
 
 The lab runs under WSL2 with Docker and Containerlab. Two FRRouting routers provide the routed portion of the lab, two Open vSwitch bridges provide VLAN switching, and four lightweight Linux hosts are used for end-to-end connectivity tests.
@@ -147,8 +152,9 @@ See the [setup](lab/TRAFFIC_FILTERING_SETUP.md) and
 [recorded validation](lab/docs/TRAFFIC_FILTERING_VALIDATION.md) for the exact
 forward IPv4/TCP scope, evidence requirements, safety checks and limits.
 
-The published demo retains its four original walkthroughs until the separate
-S05 demo update. The S05 code and recorded results are documented here.
+The [interactive demo](https://norah-sudo.github.io/network-troubleshooting-intelligence-platform/)
+source under `docs/` contains all five troubleshooting walkthroughs, including
+S05, and a separate Zabbix monitoring walkthrough.
 
 ## Troubleshooting scenarios and validation
 
@@ -234,7 +240,10 @@ network-troubleshooting-intelligence-platform/
     ├── configs/
     │   ├── healthy_baseline.json   # Expected healthy state
     │   ├── r1/frr.conf
-    │   └── r2/frr.conf
+    │   ├── r2/frr.conf
+    │   ├── traffic_filtering_policy.json
+    │   ├── ntip-observer.sudoers
+    │   └── ntip-prober.sudoers
     ├── docs/
     │   ├── MVP_TEST_MATRIX.csv     # 20 recorded lab-run outcomes
     │   ├── MVP_TEST_PLAN.md       # Original 20-case ID registry
@@ -276,7 +285,7 @@ python3 lab/scripts/forward_frr_logs.py
 
 The receiver uses a lab management address and UDP port `5514`; the configured address must match the local Docker/Containerlab setup. UDP delivery is not guaranteed.
 
-### Collect and diagnose
+### Core router/VLAN collection and diagnosis
 
 ```bash
 python3 lab/scripts/collect_all.py
@@ -286,6 +295,35 @@ python3 lab/scripts/diagnosis_report.py
 The SSH collector requires a locally configured public/private key pair, verified host keys (such as a dedicated `~/.ssh/clab_known_hosts` file), and the expected management reachability. The restricted collector account must be provisioned for the environment before collection. Do not place SSH private keys or credentials in the repository.
 
 Fault-injection runners under `lab/scripts/` modify the isolated lab's configuration or links. Review their preflight and restoration behavior before executing them. The Python regression test command above does not deploy or intentionally break the live network.
+
+### S05 traffic-filtering evidence and diagnosis
+
+Complete the [S05 setup](lab/TRAFFIC_FILTERING_SETUP.md) first. It prepares the
+isolated VLAN 10 path, HTTP services, approved OpenFlow policy, and restricted
+observer and prober helpers. Run the collector as the lab operator after
+refreshing sudo credentials with `sudo -v`.
+
+```bash
+python3 lab/scripts/traffic_filtering_collector.py --check
+python3 lab/scripts/traffic_filtering_collector.py --collect --port 8080 --isolated
+```
+
+`--check` reads the evidence channels and writes a check capsule without HTTP
+requests. A bounded `--collect` run probes port 8080 or 8081 with three remote
+requests plus local service checks. Use `--isolated` only when other matching
+traffic and concurrent rule changes are absent. The flag records that
+declaration without independently verifying it.
+
+Pass the capsule path printed by `--collect` to the separate diagnosis CLI:
+
+```bash
+python3 lab/scripts/traffic_filtering_diagnosis.py "/path/to/capsule.json"
+python3 lab/scripts/traffic_filtering_diagnosis.py "/path/to/capsule.json" --at-collection-end
+```
+
+Live evaluation requires evidence collected within the last 120 seconds and
+verifies the current OVS identity and installed helpers. Use
+`--at-collection-end` for an explicit historical review of archived evidence.
 
 ## Engineering lessons from the lab
 
