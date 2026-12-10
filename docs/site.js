@@ -48,7 +48,7 @@
     });
 
     function selectFromHash(initial = false) {
-      const match = /^#case-(s0[1-4])$/.exec(window.location.hash);
+      const match = /^#case-(s0[1-5])$/.exec(window.location.hash);
       if (match) selectCase(match[1], { focus: false, smooth: !initial });
     }
 
