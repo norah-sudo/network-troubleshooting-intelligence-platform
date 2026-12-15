@@ -358,3 +358,12 @@ routers for periodic ICMP and restricted SSH monitoring, and adds a small
 host-alive/service-down drill. It documents interface, OSPF and service alerts,
 their evidence, recovery and a lab escalation/handover workflow. The monitoring
 extension is maintained separately from this platform's on-demand diagnosis.
+
+## BGP practice extension
+
+The [eBGP practice lab](lab/bgp/README.md) uses two separate FRRouting
+containers to demonstrate peering, explicit prefix filtering, route
+advertisement, AS_PATH inspection, session shutdown and prefix withdrawal
+with recovery checks. This is a standalone practice extension in this
+repository; it is not integrated into the diagnosis engine or Zabbix.
+Its validation is separate from the platform's 32 recorded runs.

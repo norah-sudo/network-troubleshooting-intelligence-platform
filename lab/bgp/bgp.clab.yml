@@ -1,0 +1,28 @@
+name: ntip-bgp
+
+topology:
+  nodes:
+    r1:
+      kind: frr
+      image: quay.io/frrouting/frr:containerlab-10.7.1
+      startup-config: configs/r1/frr.conf
+      daemons:
+        - bgpd
+      exec:
+        - ip link set eth1 up
+        - ip addr replace 10.0.56.1/30 dev eth1
+        - ip addr replace 172.20.1.1/32 dev lo
+
+    r2:
+      kind: frr
+      image: quay.io/frrouting/frr:containerlab-10.7.1
+      startup-config: configs/r2/frr.conf
+      daemons:
+        - bgpd
+      exec:
+        - ip link set eth1 up
+        - ip addr replace 10.0.56.2/30 dev eth1
+        - ip addr replace 172.20.2.2/32 dev lo
+
+  links:
+    - endpoints: ["r1:eth1", "r2:eth1"]

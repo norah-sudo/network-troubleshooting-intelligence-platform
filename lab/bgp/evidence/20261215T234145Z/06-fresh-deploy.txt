@@ -1,0 +1,53 @@
+2026-12-15T23:48:05+00:00
+BGP router identifier 172.20.1.1, local AS number 65001 VRF default vrf-id 0
+BGP table version 2
+RIB entries 2, using 320 bytes of memory
+Peers 1, using 23 KiB of memory
+
+Neighbor        V         AS   MsgRcvd   MsgSent   TblVer  InQ OutQ  Up/Down State/PfxRcd   PfxSnt Desc
+10.0.56.2       4      65002         4         5        2    0    0 00:00:38            1        1 N/A
+
+Total number of neighbors 1
+BGP router identifier 172.20.2.2, local AS number 65002 VRF default vrf-id 0
+BGP table version 2
+RIB entries 2, using 320 bytes of memory
+Peers 1, using 23 KiB of memory
+
+Neighbor        V         AS   MsgRcvd   MsgSent   TblVer  InQ OutQ  Up/Down State/PfxRcd   PfxSnt Desc
+10.0.56.1       4      65001         4         4        2    0    0 00:00:38            1        1 N/A
+
+Total number of neighbors 1
+Codes: K - kernel route, C - connected, L - local, S - static,
+       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,
+       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,
+       f - OpenFabric, t - Table-Direct,
+       > - selected route, * - FIB route, q - queued, r - rejected, b - backup
+       t - trapped, o - offload failure
+
+IPv4 unicast VRF default:
+B>* 172.20.2.2/32 [20/0] via 10.0.56.2, eth1, weight 1, 00:00:37
+Codes: K - kernel route, C - connected, L - local, S - static,
+       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,
+       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,
+       f - OpenFabric, t - Table-Direct,
+       > - selected route, * - FIB route, q - queued, r - rejected, b - backup
+       t - trapped, o - offload failure
+
+IPv4 unicast VRF default:
+B>* 172.20.1.1/32 [20/0] via 10.0.56.1, eth1, weight 1, 00:00:37
+PING 172.20.2.2 (172.20.2.2) from 172.20.1.1: 56 data bytes
+64 bytes from 172.20.2.2: seq=0 ttl=64 time=0.259 ms
+64 bytes from 172.20.2.2: seq=1 ttl=64 time=0.117 ms
+64 bytes from 172.20.2.2: seq=2 ttl=64 time=0.109 ms
+
+--- 172.20.2.2 ping statistics ---
+3 packets transmitted, 3 packets received, 0% packet loss
+round-trip min/avg/max = 0.109/0.161/0.259 ms
+PING 172.20.1.1 (172.20.1.1) from 172.20.2.2: 56 data bytes
+64 bytes from 172.20.1.1: seq=0 ttl=64 time=0.230 ms
+64 bytes from 172.20.1.1: seq=1 ttl=64 time=0.108 ms
+64 bytes from 172.20.1.1: seq=2 ttl=64 time=0.107 ms
+
+--- 172.20.1.1 ping statistics ---
+3 packets transmitted, 3 packets received, 0% packet loss
+round-trip min/avg/max = 0.107/0.148/0.230 ms

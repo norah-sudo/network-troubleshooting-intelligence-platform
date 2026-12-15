@@ -1,0 +1,20 @@
+2026-12-15T23:41:57+00:00
+BGP router identifier 172.20.1.1, local AS number 65001 VRF default vrf-id 0
+BGP table version 3
+RIB entries 1, using 160 bytes of memory
+Peers 1, using 23 KiB of memory
+
+Neighbor        V         AS   MsgRcvd   MsgSent   TblVer  InQ OutQ  Up/Down State/PfxRcd   PfxSnt Desc
+10.0.56.2       4      65002         5         7        0    0    0 00:00:00 Idle (Admin)        0 N/A
+
+Total number of neighbors 1
+PING 10.0.56.2 (10.0.56.2): 56 data bytes
+64 bytes from 10.0.56.2: seq=0 ttl=64 time=0.578 ms
+64 bytes from 10.0.56.2: seq=1 ttl=64 time=0.108 ms
+64 bytes from 10.0.56.2: seq=2 ttl=64 time=0.108 ms
+
+--- 10.0.56.2 ping statistics ---
+3 packets transmitted, 3 packets received, 0% packet loss
+round-trip min/avg/max = 0.108/0.264/0.578 ms
+PING 172.20.2.2 (172.20.2.2) from 172.20.1.1: 56 data bytes
+ping: sendto: Network unreachable

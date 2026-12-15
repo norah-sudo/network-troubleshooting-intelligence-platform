@@ -15,3 +15,4 @@ lab/clab-*/
 *.key
 id_rsa
 id_ed25519
+lab/bgp/clab-*/
